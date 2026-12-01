@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1
+
+- New icon. / Ícone novo.
+- Author is now Absoll, and the GitHub links moved to github.com/AbsollKeeper (the old ones still redirect). / O autor agora é Absoll, e os links do GitHub foram para github.com/AbsollKeeper (os antigos ainda redirecionam).
+- No changes in the game. / Nada muda no jogo.
+
 ## 1.3.0
 - Materials tab: every material you have held, by stage, with a Newest button. Click one to see what makes it and every recipe that uses it; recipes you haven't unlocked show as black shapes you can click to see what they need, with materials you have never held hidden too. / Aba Materials: todo material que você já teve, por fase, com um botão Newest. Clique num para ver o que o fabrica e todas as receitas que o usam; receitas ainda não desbloqueadas aparecem como silhuetas pretas que dá para clicar para ver o que pedem, com materiais que você nunca teve escondidos também.
 
