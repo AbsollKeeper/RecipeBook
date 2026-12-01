@@ -18,10 +18,30 @@ namespace RecipeBook
             public bool Locked;            // not learned yet: shown as a black shape when you look up a material
         }
 
+        // a material you have held (Materials tab)
+        internal class Mat
+        {
+            public ItemDrop Item;
+            public string Key, Name, Tag;
+            public Sprite Icon;
+            public int Stage, Order, Day;   // Order/Day: when you first held it (0 / -1 = before the book looked)
+        }
+
         private static readonly List<Entry> All = new List<Entry>();
         private static readonly List<Entry> Shown = new List<Entry>();
         private static readonly List<Entry> Locked = new List<Entry>();
+        private static readonly List<Mat> Mats = new List<Mat>();
+        private static readonly List<Mat> ShownMats = new List<Mat>();
         private static bool _recent;
+        // the user, 2026-11-26: a Materials tab with every material you have held; click one to see every recipe that
+        // uses it, the ones you haven't unlocked as black shapes; click a shape to see what it needs, and what you have
+        // never held is a black shape too
+        private static bool _mats;
+        private static bool _newest;        // Materials tab: newest first (the user: a "new" button for recent materials)
+        private static bool _matView;       // the right column shows the picked material's page (else the picked recipe)
+        private static string _usedKey;
+        private static readonly List<Entry> UsedKnown = new List<Entry>();
+        private static readonly List<Entry> UsedLocked = new List<Entry>();
         private static int _stage;          // 0 = every stage
         private static string _tag;         // item category (same as the Storage window's tags); null = all
         private static bool _tagPop;
@@ -85,8 +105,49 @@ namespace RecipeBook
             }
             MetalNames.Clear();
             foreach (KeyValuePair<string, Sprite> kv in Metals) MetalNames.Add(L(kv.Key));
-            if (_sel != null) { Entry again = null; foreach (Entry e in All) if (e.R == _sel.R) again = e; _sel = again; }
+
+            // every material any recipe needs (yours or not) that you have held at least once
+            Mats.Clear();
+            MatLog.Check(p);
+            Dictionary<string, Unlocks.Info> held = MatLog.Load(p);
+            HashSet<string> seen = new HashSet<string>();
+            foreach (Recipe r in ObjectDB.instance.m_recipes)
+            {
+                if (r == null || !r.m_enabled || r.m_item == null || r.m_resources == null) continue;
+                foreach (Piece.Requirement q in r.m_resources)
+                {
+                    if (q == null || q.m_resItem == null) continue;
+                    string k = q.m_resItem.m_itemData.m_shared.m_name;
+                    if (!seen.Add(k) || !p.IsMaterialKnown(k)) continue;
+                    Mat m = new Mat { Item = q.m_resItem, Key = k, Name = L(k), Icon = Icon(q.m_resItem), Stage = Stages.OfItem(q.m_resItem), Tag = Tags.Category(q.m_resItem), Order = 0, Day = -1 };
+                    Unlocks.Info hi;
+                    if (held.TryGetValue(k, out hi)) { m.Order = hi.Order; m.Day = hi.Day; }
+                    Mats.Add(m);
+                }
+            }
+            _usedKey = null;
+
+            if (_sel != null)
+            {
+                Entry again = null;
+                foreach (Entry e in All) if (e.R == _sel.R) again = e;
+                if (again == null) foreach (Entry e in Locked) if (e.R == _sel.R) again = e;
+                _sel = again;
+            }
             _dirty = true;
+        }
+
+        // the recipes that use a material: yours, then the ones not unlocked yet (cached per material)
+        private static void UsedIn(string material)
+        {
+            if (_usedKey == material) return;
+            _usedKey = material;
+            UsedKnown.Clear();
+            UsedLocked.Clear();
+            foreach (Entry e in All) if (Uses(e.R, material)) UsedKnown.Add(e);
+            foreach (Entry e in Locked) if (Uses(e.R, material)) UsedLocked.Add(e);
+            UsedKnown.Sort((a, b) => a.Stage != b.Stage ? a.Stage.CompareTo(b.Stage) : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+            UsedLocked.Sort((a, b) => a.Stage != b.Stage ? a.Stage.CompareTo(b.Stage) : string.Compare(a.Station, b.Station, StringComparison.OrdinalIgnoreCase));
         }
 
         private static bool UsedBy(string material)
@@ -101,6 +162,25 @@ namespace RecipeBook
         {
             Shown.Clear();
             string s = (_search ?? "").Trim().ToLowerInvariant();
+            if (_mats)
+            {
+                ShownMats.Clear();
+                foreach (Mat m in Mats)
+                {
+                    if (_stage != 0 && m.Stage != _stage) continue;
+                    if (_tag != null && m.Tag != _tag) continue;
+                    if (s.Length > 0 && m.Name.ToLowerInvariant().IndexOf(s, StringComparison.Ordinal) < 0) continue;
+                    ShownMats.Add(m);
+                }
+                ShownMats.Sort((a, b) =>
+                {
+                    if (_newest && a.Order != b.Order) return b.Order.CompareTo(a.Order);   // newest first, undated after
+                    if (a.Stage != b.Stage) return _newest ? b.Stage.CompareTo(a.Stage) : a.Stage.CompareTo(b.Stage);
+                    return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+                });
+                _dirty = false;
+                return;
+            }
             foreach (Entry e in All)
             {
                 if (_stage != 0 && e.Stage != _stage) continue;
@@ -155,22 +235,45 @@ namespace RecipeBook
             _material = item.m_itemData.m_shared.m_name;
             _materialLabel = L(_material);
             _materialIcon = Icon(item);
-            _listScroll = Vector2.zero;
+            _matView = true;
+            if (!_mats) _listScroll = Vector2.zero;
+            _detailScroll = Vector2.zero;
             _dirty = true;
         }
 
-        private static void ClearMaterial() { _material = null; _dirty = true; }
+        private static void ClearMaterial() { _material = null; _matView = false; _dirty = true; }
+
+        private static bool StagePresent(int stage)
+        {
+            if (!_mats) return Stages.Present(stage, All);
+            foreach (Mat m in Mats) if (m.Stage == stage) return true;
+            return false;
+        }
+
+        private static bool TagPresent(string tag)
+        {
+            if (_mats) { foreach (Mat m in Mats) if (m.Tag == tag) return true; return false; }
+            foreach (Entry e in All) if (e.Tag == tag) return true;
+            return false;
+        }
+
+        private static void Tab(bool recent, bool mats)
+        {
+            _recent = recent; _mats = mats;
+            _dirty = true;
+            _listScroll = Vector2.zero;
+        }
 
         // ------------------------------------------------------------ drawing
 
-        private static GUIStyle _rowLocked;
+        private static GUIStyle _rowLocked, _linkLocked, _rowLockedSel;
         private static GUIStyle _bg, _panel, _title, _text, _small, _row, _rowSel, _tab, _tabOn, _chip, _head, _link;
         private const float W = 1120f, H = 700f;
 
         private static void Styles()
         {
             if (_bg == null || _bg.normal.background == null) { MakeStyles(); _fonted = false; }
-            if (!_fonted) _fonted = Skin.Fonts(_bg, _panel, _title, _head, _text, _small, _row, _rowSel, _rowLocked, _tab, _tabOn, _chip, _link);
+            if (!_fonted) _fonted = Skin.Fonts(_bg, _panel, _title, _head, _text, _small, _row, _rowSel, _rowLocked, _tab, _tabOn, _chip, _link, _linkLocked, _rowLockedSel);
         }
 
         private static bool _fonted;
@@ -195,6 +298,11 @@ namespace RecipeBook
             _tabOn = new GUIStyle(_tab) { normal = { background = Tex(new Color(0.95f, 0.72f, 0.3f, 0.85f)), textColor = Color.black }, fontStyle = FontStyle.Bold };
             _chip = new GUIStyle(_tab) { fontSize = 13, padding = new RectOffset(4, 4, 2, 2) };
             _link = new GUIStyle(_row) { fontSize = 15, padding = new RectOffset(36, 6, 2, 2) };
+            _linkLocked = new GUIStyle(_link) { normal = { background = Tex(new Color(1f, 1f, 1f, 0.015f)), textColor = new Color(0.5f, 0.48f, 0.44f) },
+                hover = { background = Tex(new Color(1f, 1f, 1f, 0.015f)), textColor = new Color(0.5f, 0.48f, 0.44f) } };
+            // a locked recipe can be clicked now (to see what it needs), so it lights up a little on hover
+            _rowLocked.hover = new GUIStyleState { background = Tex(new Color(1f, 0.8f, 0.4f, 0.07f)), textColor = new Color(0.65f, 0.62f, 0.56f) };
+            _rowLockedSel = new GUIStyle(_rowLocked) { normal = { background = Tex(new Color(1f, 0.75f, 0.3f, 0.18f)), textColor = new Color(0.8f, 0.76f, 0.68f) } };
         }
 
         internal static void Draw()
@@ -213,7 +321,7 @@ namespace RecipeBook
             GUILayout.BeginHorizontal();
             GUILayout.Label("Recipe Book", _title);
             GUILayout.FlexibleSpace();
-            GUILayout.Label(All.Count + " recipes known   ·   " + Plugin.Key.Value + " or Esc to close", _small);
+            GUILayout.Label((_mats ? Mats.Count + " materials held" : All.Count + " recipes known") + "   ·   " + Plugin.Key.Value + " or Esc to close", _small);
             if (GUILayout.Button("✕", _tab, GUILayout.Width(32))) Plugin.Open = false;
             GUILayout.EndHorizontal();
             Rule(0.35f);
@@ -223,8 +331,9 @@ namespace RecipeBook
             // ---- left column
             GUILayout.BeginVertical(GUILayout.Width(470));
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("All", _recent ? _tab : _tabOn, GUILayout.Height(30))) { _recent = false; _dirty = true; _listScroll = Vector2.zero; }
-            if (GUILayout.Button("Recent", _recent ? _tabOn : _tab, GUILayout.Height(30))) { _recent = true; _dirty = true; _listScroll = Vector2.zero; }
+            if (GUILayout.Button("All", !_recent && !_mats ? _tabOn : _tab, GUILayout.Height(30))) Tab(false, false);
+            if (GUILayout.Button("Recent", _recent ? _tabOn : _tab, GUILayout.Height(30))) Tab(true, false);
+            if (GUILayout.Button("Materials", _mats ? _tabOn : _tab, GUILayout.Height(30))) Tab(false, true);
             GUILayout.EndHorizontal();
             GUILayout.Space(4);
             GUILayout.BeginHorizontal();
@@ -237,11 +346,15 @@ namespace RecipeBook
             GUILayout.EndHorizontal();
             SearchFocused = GUI.GetNameOfFocusedControl() == "rb_search";
             GUILayout.Space(4);
+            GUILayout.BeginHorizontal();
             if (GUILayout.Button(_tag == null ? "Filter: All" : "Filter: " + _tag, _tag == null ? _chip : _tabOn, GUILayout.Height(26))) _tagPop = !_tagPop;
+            if (_mats && GUILayout.Button(new GUIContent("Newest", "The materials you held last come first"), _newest ? _tabOn : _chip, GUILayout.Width(110), GUILayout.Height(26)))
+            { _newest = !_newest; _dirty = true; _listScroll = Vector2.zero; }
+            GUILayout.EndHorizontal();
             if (_tagPop)
             {
                 List<string> present = new List<string> { "All" };
-                foreach (string t in Tags.All) foreach (Entry e in All) if (e.Tag == t) { present.Add(t); break; }
+                foreach (string t in Tags.All) if (TagPresent(t)) present.Add(t);
                 for (int i = 0; i < present.Count; i++)
                 {
                     if (i % 5 == 0) { if (i > 0) GUILayout.EndHorizontal(); GUILayout.BeginHorizontal(); }
@@ -260,13 +373,13 @@ namespace RecipeBook
             for (int i = 1; i <= Stages.Count; i++)
             {
                 if (i == 5) { GUILayout.EndHorizontal(); GUILayout.BeginHorizontal(); }
-                if (!Stages.Present(i, All)) continue;
+                if (!StagePresent(i)) continue;
                 if (GUILayout.Button(new GUIContent(Stages.Short[i], Stages.Long[i]), _stage == i ? _tabOn : _chip)) { _stage = _stage == i ? 0 : i; _dirty = true; }
             }
             GUILayout.EndHorizontal();
 
             // metal chips
-            if (Metals.Count > 0)
+            if (Metals.Count > 0 && !_mats)   // the user: on the Materials tab the metals are in the list itself
             {
                 GUILayout.BeginHorizontal();
                 for (int i = 0; i < Metals.Count; i++)
@@ -284,7 +397,7 @@ namespace RecipeBook
                 }
                 GUILayout.EndHorizontal();
             }
-            if (_material != null)
+            if (_material != null && !_mats)
             {
                 GUILayout.BeginHorizontal();
                 Rect ir = GUILayoutUtility.GetRect(22, 22, GUILayout.Width(22));
@@ -309,21 +422,16 @@ namespace RecipeBook
 
             GUILayout.Space(4);
             _listScroll = GUILayout.BeginScrollView(_listScroll, false, true, GUIStyle.none, GUI.skin.verticalScrollbar, _panel);
-            if (Shown.Count == 0) GUILayout.Label("Nothing here.", _small);
+            if (_mats) MatList();
+            else if (Shown.Count == 0) GUILayout.Label("Nothing here.", _small);
             int lastStage = -1;
             bool lockedHead = false;
-            foreach (Entry e in Shown)
+            if (!_mats) foreach (Entry e in Shown)
             {
                 if (e.Locked)
                 {
                     if (!lockedHead) { lockedHead = true; GUILayout.Space(6); GUILayout.Label("Not unlocked yet", _small); }
-                    Rect lr = GUILayoutUtility.GetRect(new GUIContent("???"), _row, GUILayout.Height(36));
-                    GUI.Label(lr, "???", _rowLocked);
-                    Color keep = GUI.color;
-                    GUI.color = new Color(0f, 0f, 0f, 0.9f);
-                    DrawSprite(new Rect(lr.x + 6, lr.y + 3, 30, 30), e.Icon);
-                    GUI.color = keep;
-                    GUI.Label(new Rect(lr.xMax - 170, lr.y + 9, 164, 20), e.Station, new GUIStyle(_small) { alignment = TextAnchor.MiddleRight });
+                    LockedRow(e);
                     continue;
                 }
                 if (!_recent && e.Stage != lastStage) { lastStage = e.Stage; GUILayout.Label(Stages.Long[e.Stage], _small); }
@@ -341,8 +449,15 @@ namespace RecipeBook
             // ---- right column: the chosen recipe
             GUILayout.BeginVertical(_panel);
             _detailScroll = GUILayout.BeginScrollView(_detailScroll);
-            if (_sel == null) GUILayout.Label("Pick a recipe on the left.\n\nClick a material in a recipe to see every recipe of yours that uses it.", _text);
-            else Detail(_sel);
+            if (_mats && _matView && _material != null) MaterialPage();
+            else if (_sel == null)
+                GUILayout.Label(_mats ? "Pick a material on the left to see every recipe that uses it.\n\nRecipes you haven't unlocked show as black shapes: click one to see what it needs."
+                    : "Pick a recipe on the left.\n\nClick a material in a recipe to see every recipe of yours that uses it.", _text);
+            else
+            {
+                if (_mats && _material != null && GUILayout.Button("←  " + _materialLabel, _chip, GUILayout.ExpandWidth(false))) { _matView = true; _detailScroll = Vector2.zero; }
+                Detail(_sel);
+            }
             GUILayout.EndScrollView();
             GUILayout.EndVertical();
             GUILayout.EndHorizontal();
@@ -357,8 +472,147 @@ namespace RecipeBook
             GUI.matrix = old;
         }
 
+        // ---- Materials tab
+
+        private static void MatList()
+        {
+            if (ShownMats.Count == 0) GUILayout.Label("Nothing here.", _small);
+            int last = -1;
+            foreach (Mat m in ShownMats)
+            {
+                if (!_newest && m.Stage != last) { last = m.Stage; GUILayout.Label(Stages.Long[m.Stage], _small); }
+                GUIContent c = new GUIContent(m.Name);
+                Rect r = GUILayoutUtility.GetRect(c, _row, GUILayout.Height(36));
+                bool on = _material == m.Key;
+                if (GUI.Button(r, c, on ? _rowSel : _row)) { PickMaterial(m.Item); GUI.FocusControl(null); }
+                DrawSprite(new Rect(r.x + 6, r.y + 3, 30, 30), m.Icon);
+                string right = _newest ? (m.Day >= 0 ? "day " + m.Day : "") : m.Tag;
+                if (!string.IsNullOrEmpty(right)) GUI.Label(new Rect(r.xMax - 170, r.y + 9, 164, 20), right, new GUIStyle(_small) { alignment = TextAnchor.MiddleRight });
+            }
+        }
+
+        // the right column for a material: what it is, what makes it, every recipe that uses it
+        private static void MaterialPage()
+        {
+            Player p = Player.m_localPlayer;
+            GameObject g = FindItem(_material);
+            ItemDrop item = g != null ? g.GetComponent<ItemDrop>() : null;
+            GUILayout.BeginHorizontal();
+            Rect ir = GUILayoutUtility.GetRect(76, 76, GUILayout.Width(76), GUILayout.Height(76));
+            Skin.Slot(ir);
+            DrawSprite(new Rect(ir.x + 6, ir.y + 6, 64, 64), _materialIcon);
+            GUILayout.Space(10);
+            GUILayout.BeginVertical();
+            GUILayout.Label(_materialLabel, _title);
+            string line = item != null ? Stages.Long[Stages.OfItem(item)] : "";
+            int have = p != null ? p.GetInventory().CountItems(_material) : 0;
+            int near = Nearby.Count(_material);
+            GUILayout.Label(line + "   ·   you have " + have + (near > 0 ? " + " + near + " nearby" : ""), _small);
+            GUILayout.EndVertical();
+            GUILayout.EndHorizontal();
+            GUILayout.Space(6);
+            Rule(0.3f);
+            GUILayout.Space(6);
+            if (item != null)
+            {
+                string desc = L(item.m_itemData.m_shared.m_description);
+                if (!string.IsNullOrEmpty(desc) && !desc.StartsWith("[")) GUILayout.Label(desc, _text);
+            }
+
+            // what makes it: your recipe, or a black shape if you haven't unlocked it
+            Entry maker = MakerOf(_material);
+            Entry lockedMaker = null;
+            if (maker == null) foreach (Entry e in Locked) if (e.Key == _material) { lockedMaker = e; break; }
+            if (maker != null || (lockedMaker != null && Plugin.ShowLocked.Value))
+            {
+                GUILayout.Space(10);
+                Head("Made by");
+                if (maker != null) RecipeRow(maker);
+                else LockedRow(lockedMaker);
+            }
+
+            UsedIn(_material);
+            GUILayout.Space(10);
+            GUILayout.BeginHorizontal();
+            Head("Used in " + UsedKnown.Count + (UsedKnown.Count == 1 ? " recipe of yours" : " recipes of yours"));
+            GUILayout.FlexibleSpace();
+            if (UsedLocked.Count > 0 && GUILayout.Button(new GUIContent(Plugin.ShowLocked.Value ? "locked: on" : "locked: off", "Show the recipes you haven't unlocked yet as black shapes"), _chip))
+                Plugin.ShowLocked.Value = !Plugin.ShowLocked.Value;
+            GUILayout.EndHorizontal();
+            if (UsedKnown.Count == 0) GUILayout.Label("None of your recipes uses it yet.", _small);
+            int last = -1;
+            foreach (Entry e in UsedKnown)
+            {
+                if (e.Stage != last) { last = e.Stage; GUILayout.Label(Stages.Long[e.Stage], _small); }
+                RecipeRow(e);
+            }
+            if (UsedLocked.Count > 0 && Plugin.ShowLocked.Value)
+            {
+                GUILayout.Space(6);
+                GUILayout.Label("Not unlocked yet (" + UsedLocked.Count + ")", _small);
+                foreach (Entry e in UsedLocked) LockedRow(e);
+            }
+        }
+
+        // a recipe of yours in a list: click to open it
+        private static void RecipeRow(Entry e)
+        {
+            GUIContent c = new GUIContent(e.Name);
+            Rect r = GUILayoutUtility.GetRect(c, _row, GUILayout.Height(36));
+            if (GUI.Button(r, c, e == _sel && !_matView ? _rowSel : _row)) Open(e);
+            DrawSprite(new Rect(r.x + 6, r.y + 3, 30, 30), e.Icon);
+            GUI.Label(new Rect(r.xMax - 170, r.y + 9, 164, 20), e.Station, new GUIStyle(_small) { alignment = TextAnchor.MiddleRight });
+        }
+
+        // a recipe not unlocked yet: a black shape; click to see what it needs
+        private static void LockedRow(Entry e)
+        {
+            Rect lr = GUILayoutUtility.GetRect(new GUIContent("???"), _row, GUILayout.Height(36));
+            if (GUI.Button(lr, new GUIContent("???", "See what it needs"), e == _sel && !_matView ? _rowLockedSel : _rowLocked)) Open(e);
+            Color keep = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, 0.9f);
+            DrawSprite(new Rect(lr.x + 6, lr.y + 3, 30, 30), e.Icon);
+            GUI.color = keep;
+            GUI.Label(new Rect(lr.xMax - 170, lr.y + 9, 164, 20), e.Station, new GUIStyle(_small) { alignment = TextAnchor.MiddleRight });
+        }
+
+        private static void Open(Entry e)
+        {
+            _sel = e;
+            _matView = false;
+            _detailScroll = Vector2.zero;
+            GUI.FocusControl(null);
+        }
+
+        // a recipe you haven't unlocked: no name, no description; what it needs, with what you have never held hidden too
+        private static void LockedDetail(Entry e)
+        {
+            Player p = Player.m_localPlayer;
+            GUILayout.BeginHorizontal();
+            Rect ir = GUILayoutUtility.GetRect(76, 76, GUILayout.Width(76), GUILayout.Height(76));
+            Skin.Slot(ir);
+            Color keep = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, 0.9f);
+            DrawSprite(new Rect(ir.x + 6, ir.y + 6, 64, 64), e.Icon);
+            GUI.color = keep;
+            GUILayout.Space(10);
+            GUILayout.BeginVertical();
+            GUILayout.Label("???", _title);
+            GUILayout.Label(e.Station + "   ·   " + Stages.Long[e.Stage], _small);
+            GUILayout.EndVertical();
+            GUILayout.EndHorizontal();
+            GUILayout.Space(6);
+            Rule(0.3f);
+            GUILayout.Space(6);
+            GUILayout.Label("Not unlocked yet. You learn it once you have held everything it needs and know its crafting station.", _text);
+            GUILayout.Space(10);
+            Head(e.R.m_requireOnlyOneIngredient ? "Needs one of" : "Needs");
+            Materials(e.R, 1, p);
+        }
+
         private static void Detail(Entry e)
         {
+            if (e.Locked) { LockedDetail(e); return; }
             Recipe r = e.R;
             ItemDrop.ItemData.SharedData sh = r.m_item.m_itemData.m_shared;
             Player p = Player.m_localPlayer;
@@ -408,6 +662,20 @@ namespace RecipeBook
                 if (q == null || q.m_resItem == null) continue;
                 int n = quality <= 1 ? q.m_amount : q.m_amountPerLevel * (quality - 1);
                 if (n <= 0) continue;
+                if (p != null && !p.IsMaterialKnown(q.m_resItem.m_itemData.m_shared.m_name))
+                {
+                    // never held: a black shape, no name (no spoilers)
+                    GUIContent u = new GUIContent(n + " × ???");
+                    Rect ur = GUILayoutUtility.GetRect(u, _linkLocked, GUILayout.Height(30));
+                    GUI.Label(ur, u, _linkLocked);
+                    Skin.Slot(new Rect(ur.x + 3, ur.y + 1, 28, 28));
+                    Color keep = GUI.color;
+                    GUI.color = new Color(0f, 0f, 0f, 0.9f);
+                    DrawSprite(new Rect(ur.x + 5, ur.y + 3, 24, 24), Icon(q.m_resItem));
+                    GUI.color = keep;
+                    GUI.Label(new Rect(ur.xMax - 230, ur.y + 6, 224, 20), "never held", new GUIStyle(_small) { alignment = TextAnchor.MiddleRight });
+                    continue;
+                }
                 string name = L(q.m_resItem.m_itemData.m_shared.m_name);
                 int have = p != null ? p.GetInventory().CountItems(q.m_resItem.m_itemData.m_shared.m_name) : 0;
                 int near = Nearby.Count(q.m_resItem.m_itemData.m_shared.m_name);

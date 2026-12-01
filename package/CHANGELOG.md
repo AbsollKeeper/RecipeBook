@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.0
+- Materials tab: every material you have held, by stage, with a Newest button. Click one to see what makes it and every recipe that uses it; recipes you haven't unlocked show as black shapes you can click to see what they need, with materials you have never held hidden too. / Aba Materials: todo material que você já teve, por fase, com um botão Newest. Clique num para ver o que o fabrica e todas as receitas que o usam; receitas ainda não desbloqueadas aparecem como silhuetas pretas que dá para clicar para ver o que pedem, com materiais que você nunca teve escondidos também.
+
 ## 1.2.0
 - New look: the game's own font, a search box and scrollbar in the window's colours, a thin gold border round the window and its panels, and a tidier recipe card (the icon in a framed slot, gold lines under the headings). / Visual novo: a fonte do próprio jogo, caixa de busca e barra de rolagem nas cores da janela, uma borda dourada fina na janela e nos painéis, e uma ficha de receita mais caprichada (o ícone num slot com moldura, linhas douradas sob os títulos).
 - A ✕ button next to the search box clears it. / Um botão ✕ ao lado da busca apaga o que foi digitado.

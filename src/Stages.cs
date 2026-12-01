@@ -51,6 +51,9 @@ namespace RecipeBook
 
         internal static int Of(Recipe r) { return Of(r, 0); }
 
+        // the stage of a material itself (for the Materials tab)
+        internal static int OfItem(ItemDrop item) { return item == null ? 1 : Material(item, 0); }
+
         private static int Of(Recipe r, int depth)
         {
             int best = 1;

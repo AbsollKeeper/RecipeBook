@@ -14,6 +14,7 @@ A read-only book of every recipe you have unlocked. See what each one costs, whe
 - **Only recipes you know.** Nothing you have not unlocked yet is shown.
 - **All** tab: recipes grouped by stage of the game, from Meadows to Ashlands (before / after each boss), and by name inside each group.
 - **Recent** tab: the newest recipes first, with the in-game day you unlocked them. The mod starts recording when you install it: recipes you already knew have no date and come after the dated ones.
+- **Materials** tab: every material you have ever held, by stage (**Newest** puts the ones you held last first). Click one to see what makes it and every recipe that uses it; recipes you haven't unlocked show as black shapes, and clicking one shows what it needs, with materials you have never held hidden too (no spoilers).
 - **Search box:** finds recipes by their name or by a material they use; the ✕ next to it clears it.
 - **Stage buttons:** Meadows, Black Forest, Swamp, Mountain, Plains, Mistlands, Ashlands (only the stages you have recipes for).
 - **Metal buttons:** Copper, Tin, Bronze, Iron, Silver, Black Metal, Flametal... (only metals your recipes use): shows the recipes that use that metal.
@@ -65,6 +66,7 @@ Um livro, só para consulta, com todas as receitas que você já desbloqueou. Ve
 - **Só receitas que você conhece.** Nada que você ainda não desbloqueou aparece.
 - Aba **All**: receitas agrupadas por fase do jogo, de Meadows a Ashlands (antes / depois de cada chefe), e por nome dentro de cada grupo.
 - Aba **Recent**: as receitas mais novas primeiro, com o dia do jogo em que você as desbloqueou. O mod começa a registrar quando você o instala: receitas que você já conhecia ficam sem data e vêm depois das datadas.
+- Aba **Materials**: todo material que você já teve na mão, por fase (**Newest** põe primeiro os que você pegou por último). Clique num para ver o que o fabrica e todas as receitas que o usam; receitas que você ainda não desbloqueou aparecem como silhuetas pretas, e clicar numa mostra o que ela pede, com os materiais que você nunca teve escondidos também (sem spoilers).
 - **Busca:** acha receitas pelo nome ou por um material que elas usam; o ✕ ao lado apaga o que foi digitado.
 - **Botões de fase:** Meadows, Black Forest, Swamp, Mountain, Plains, Mistlands, Ashlands (só as fases em que você tem receitas).
 - **Botões de metal:** Copper, Tin, Bronze, Iron, Silver, Black Metal, Flametal... (só os metais que suas receitas usam): mostra as receitas que usam aquele metal.

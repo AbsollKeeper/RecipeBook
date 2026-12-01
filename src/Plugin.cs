@@ -9,7 +9,7 @@ namespace RecipeBook
     // Read only: nothing is crafted from here. Filter by stage (before / after each boss) or by material;
     // click a material to see which of your recipes use it (and which recipe makes it).
     [HarmonyPatch]
-    [BepInPlugin("felih.RecipeBook", "Recipe Book", "1.2.0")]
+    [BepInPlugin("felih.RecipeBook", "Recipe Book", "1.3.0")]
     public class Plugin : BaseUnityPlugin
     {
         internal static ConfigEntry<KeyboardShortcut> Key;
@@ -34,6 +34,7 @@ namespace RecipeBook
             Player p = Player.m_localPlayer;
             if (p == null) { Open = false; return; }
             Unlocks.Watch(p);
+            MatLog.Watch(p);
             if (Open && (InventoryGui.IsVisible() || Minimap.IsOpen() || Menu.IsVisible() || StoreGui.IsVisible() || p.IsDead())) Open = false;
             if (Open && Book.SearchFocused) return;   // typing in the search box
             if (Key.Value.MainKey == KeyCode.None || !Key.Value.IsDown()) return;
