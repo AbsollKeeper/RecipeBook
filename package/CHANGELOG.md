@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.2
+
+- The window has a textured back, sunk-in panels and a new scrollbar, and its buttons and tabs look like the game's. / A janela tem fundo texturizado, painéis afundados e uma barra de rolagem nova, e os botões e abas têm o visual do jogo.
+- The I wheel now also shows Wave Records when Wavekeeper is installed. / A roda do I agora também mostra o Wave Records quando o Wavekeeper está instalado.
+
 ## 1.3.1
 
 - New icon. / Ícone novo.

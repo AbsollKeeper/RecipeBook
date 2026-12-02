@@ -267,13 +267,13 @@ namespace RecipeBook
         // ------------------------------------------------------------ drawing
 
         private static GUIStyle _rowLocked, _linkLocked, _rowLockedSel;
-        private static GUIStyle _bg, _panel, _title, _text, _small, _row, _rowSel, _tab, _tabOn, _chip, _head, _link;
+        private static GUIStyle _bg, _panel, _title, _text, _small, _row, _rowSel, _tab, _tabOn, _chip, _close, _head, _link;
         private const float W = 1120f, H = 700f;
 
         private static void Styles()
         {
             if (_bg == null || _bg.normal.background == null) { MakeStyles(); _fonted = false; }
-            if (!_fonted) _fonted = Skin.Fonts(_bg, _panel, _title, _head, _text, _small, _row, _rowSel, _rowLocked, _tab, _tabOn, _chip, _link, _linkLocked, _rowLockedSel);
+            if (!_fonted) _fonted = Skin.Fonts(_bg, _panel, _title, _head, _text, _small, _row, _rowSel, _rowLocked, _tab, _tabOn, _chip, _close, _link, _linkLocked, _rowLockedSel);
         }
 
         private static bool _fonted;
@@ -282,7 +282,7 @@ namespace RecipeBook
         {
             // step 2: a thin gold edge round the window and its panels
             _bg = new GUIStyle(GUI.skin.box) { border = new RectOffset(2, 2, 2, 2), normal = { background = Skin.Framed(new Color(0.08f, 0.07f, 0.06f, 0.94f), new Color(0.95f, 0.72f, 0.3f, 0.55f)) } };
-            _panel = new GUIStyle(GUI.skin.box) { border = new RectOffset(2, 2, 2, 2), normal = { background = Skin.Framed(new Color(0f, 0f, 0f, 0.35f), new Color(0.95f, 0.72f, 0.3f, 0.16f)) }, padding = new RectOffset(8, 8, 8, 8) };
+            _panel = new GUIStyle(GUI.skin.box) { border = Skin.InsetBorder, normal = { background = Skin.Inset() }, padding = new RectOffset(8, 8, 8, 8) };
             _title = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold, normal = { textColor = new Color(1f, 0.82f, 0.45f) } };
             _head = new GUIStyle(GUI.skin.label) { fontSize = 16, fontStyle = FontStyle.Bold, normal = { textColor = new Color(1f, 0.82f, 0.45f) } };
             _text = new GUIStyle(GUI.skin.label) { fontSize = 15, wordWrap = true, normal = { textColor = new Color(0.92f, 0.9f, 0.85f) } };
@@ -293,10 +293,11 @@ namespace RecipeBook
             _rowLocked = new GUIStyle(_row) { normal = { background = Tex(new Color(1f, 1f, 1f, 0.015f)), textColor = new Color(0.5f, 0.48f, 0.44f) },
                 hover = { background = Tex(new Color(1f, 1f, 1f, 0.015f)), textColor = new Color(0.5f, 0.48f, 0.44f) } };
             _rowSel = new GUIStyle(_row) { normal = { background = Tex(new Color(1f, 0.75f, 0.3f, 0.3f)), textColor = Color.white } };
-            _tab = new GUIStyle(GUI.skin.button) { fontSize = 15, normal = { background = Tex(new Color(0f, 0f, 0f, 0.5f)), textColor = new Color(0.85f, 0.83f, 0.78f) },
-                hover = { background = Tex(new Color(1f, 0.8f, 0.4f, 0.2f)), textColor = Color.white } };
-            _tabOn = new GUIStyle(_tab) { normal = { background = Tex(new Color(0.95f, 0.72f, 0.3f, 0.85f)), textColor = Color.black }, fontStyle = FontStyle.Bold };
-            _chip = new GUIStyle(_tab) { fontSize = 13, padding = new RectOffset(4, 4, 2, 2) };
+            // tabs, chips and the ✕ look like the game's buttons (7b, 2026-12-01)
+            _tab = Skin.TabOff(new GUIStyle(GUI.skin.button) { fontSize = 15 });
+            _tabOn = Skin.TabOn(new GUIStyle(GUI.skin.button) { fontSize = 15 });
+            _chip = Skin.TabOff(new GUIStyle(GUI.skin.button) { fontSize = 13, padding = new RectOffset(6, 6, 3, 3) });
+            _close = Skin.Small(new GUIStyle(GUI.skin.button) { fontSize = 15 });
             _link = new GUIStyle(_row) { fontSize = 15, padding = new RectOffset(36, 6, 2, 2) };
             _linkLocked = new GUIStyle(_link) { normal = { background = Tex(new Color(1f, 1f, 1f, 0.015f)), textColor = new Color(0.5f, 0.48f, 0.44f) },
                 hover = { background = Tex(new Color(1f, 1f, 1f, 0.015f)), textColor = new Color(0.5f, 0.48f, 0.44f) } };
@@ -314,15 +315,14 @@ namespace RecipeBook
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(s, s, 1f));
             float sw = Screen.width / s, sh = Screen.height / s;
             Rect win = new Rect((sw - W) / 2f, (sh - H) / 2f, W, H);
-            GUI.Box(win, GUIContent.none, _bg);
-            GUI.Box(win, GUIContent.none, _bg);
+            Skin.Back(win);   // textured back (7b step 3)
 
             GUILayout.BeginArea(new Rect(win.x + 14, win.y + 10, W - 28, H - 20));
             GUILayout.BeginHorizontal();
             GUILayout.Label("Recipe Book", _title);
             GUILayout.FlexibleSpace();
             GUILayout.Label((_mats ? Mats.Count + " materials held" : All.Count + " recipes known") + "   ·   " + Plugin.Key.Value + " or Esc to close", _small);
-            if (GUILayout.Button("✕", _tab, GUILayout.Width(32))) Plugin.Open = false;
+            if (GUILayout.Button("✕", _close, GUILayout.Width(32), GUILayout.Height(26))) Plugin.Open = false;
             GUILayout.EndHorizontal();
             Rule(0.35f);
             GUILayout.Space(6);
